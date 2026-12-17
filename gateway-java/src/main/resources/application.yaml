@@ -1,0 +1,52 @@
+spring:
+  application:
+    name: enterprise-rag-gateway
+  datasource:
+    url: ${SPRING_DATASOURCE_URL:jdbc:h2:file:./.data/gateway_db;MODE=MySQL;DATABASE_TO_LOWER=TRUE;AUTO_SERVER=TRUE}
+    username: ${SPRING_DATASOURCE_USERNAME:sa}
+    password: ${SPRING_DATASOURCE_PASSWORD:}
+    driver-class-name: ${SPRING_DATASOURCE_DRIVER:org.h2.Driver}
+  jpa:
+    hibernate:
+      ddl-auto: update
+    open-in-view: false
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
+  data:
+    redis:
+      host: ${REDIS_HOST:127.0.0.1}
+      port: ${REDIS_PORT:6379}
+      timeout: 2s
+      repositories:
+        enabled: false
+  servlet:
+    multipart:
+      max-file-size: 50MB
+      max-request-size: 55MB
+
+server:
+  port: ${GATEWAY_PORT:8080}
+  error:
+    include-message: always
+
+logging:
+  pattern:
+    console: "%d{yyyy-MM-dd HH:mm:ss.SSS} %-5level [%thread] [trace=%X{traceId:-none}] %logger{36} - %msg%n"
+
+app:
+  rag:
+    api-url: ${RAG_API_URL:http://127.0.0.1:8765}
+    internal-key: ${RAG_INTERNAL_API_KEY:local-rag-development-key-change-me}
+    connect-timeout-ms: 3000
+    read-timeout-ms: 30000
+  security:
+    jwt-secret: ${JWT_SECRET:local-dev-jwt-secret-change-this-to-32-plus-chars}
+    token-hours: ${JWT_EXPIRE_HOURS:8}
+    default-tenant: ${DEFAULT_TENANT_ID:default}
+  storage:
+    document-root: ${DOCUMENT_STORAGE_ROOT:./.data/documents}
+    max-upload-bytes: 52428800
+  redis:
+    enabled: ${REDIS_ENABLED:false}

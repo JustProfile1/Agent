@@ -1,0 +1,281 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Enterprise Multi-Tenant RAG Console</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <!-- Auth Overlay -->
+  <div id="auth-screen" class="auth-screen">
+    <div class="auth-card">
+      <div class="brand-badge">RAG ENGINE v2.0</div>
+      <h1>企业多租户知识库与智能客服平台</h1>
+      <p class="subtitle">RBAC 权限隔离 · 混合检索多级精排 · 幻觉拒答与工单闭环</p>
+
+      <div class="auth-tabs">
+        <button class="tab-btn active" data-auth-tab="login">账号登录</button>
+        <button class="tab-btn" data-auth-tab="bootstrap">首次初始化引导</button>
+      </div>
+
+      <form id="login-form" class="auth-form">
+        <label>用户名
+          <input id="login-username" type="text" placeholder="admin" required />
+        </label>
+        <label>密码
+          <input id="login-password" type="password" placeholder="••••••••••••" required />
+        </label>
+        <button type="submit" class="btn btn-primary full-width">登录工作台</button>
+      </form>
+
+      <form id="bootstrap-form" class="auth-form hidden">
+        <label>初始租户 ID
+          <input id="boot-tenant-id" type="text" value="default" required />
+        </label>
+        <label>租户名称
+          <input id="boot-tenant-name" type="text" value="默认企业租户" required />
+        </label>
+        <label>平台管理员账号
+          <input id="boot-username" type="text" value="admin" required />
+        </label>
+        <label>管理员显示名
+          <input id="boot-display" type="text" value="系统管理员" required />
+        </label>
+        <label>管理员密码（至少 8 位）
+          <input id="boot-password" type="password" placeholder="Admin@2026!" required minlength="8" />
+        </label>
+        <button type="submit" class="btn btn-primary full-width">创建租户与管理员</button>
+      </form>
+      <div id="auth-error" class="alert alert-error hidden"></div>
+    </div>
+  </div>
+
+  <!-- Main Workspace -->
+  <div id="app-shell" class="app-shell hidden">
+    <aside class="sidebar">
+      <div class="sidebar-header">
+        <div class="logo">Enterprise RAG</div>
+        <div id="tenant-pill" class="pill pill-indigo">tenant: -</div>
+      </div>
+
+      <nav class="nav-list">
+        <button class="nav-item active" data-view="chat">💬 智能问答与引用溯源</button>
+        <button class="nav-item" data-view="kb">📚 知识库与权限治理</button>
+        <button class="nav-item" data-view="tickets">🎧 人工客服工单</button>
+        <button class="nav-item admin-only hidden" data-view="admin">📊 可观测指标与 Bad Case</button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div id="user-card" class="user-card"></div>
+        <button id="logout-btn" class="btn btn-ghost full-width">退出登录</button>
+      </div>
+    </aside>
+
+    <main class="main-content">
+      <!-- View 1: Chat & Citations -->
+      <section id="view-chat" class="view-panel">
+        <header class="panel-header">
+          <div>
+            <h2>企业知识库智能问答</h2>
+            <p class="muted">Native ACL 前置过滤 · Redis 语义缓存 · 动态置信度防幻觉拒答</p>
+          </div>
+          <div class="controls-inline">
+            <label class="inline-label">Top-K
+              <input id="chat-topk" type="number" min="1" max="20" value="5" class="input-sm" />
+            </label>
+            <label class="inline-label">灰度路由
+              <select id="chat-canary" class="input-sm">
+                <option value="">默认策略</option>
+                <option value="canary">强制 Canary</option>
+              </select>
+            </label>
+            <label class="checkbox-label">
+              <input id="chat-bypass-cache" type="checkbox" /> 跳过缓存
+            </label>
+          </div>
+        </header>
+
+        <div id="chat-messages" class="chat-messages">
+          <div class="empty-state">
+            请输入企业制度、SLA 协议、API 限流或报销规范相关问题，系统将返回带精确行号引用与全链路 Trace 瀑布图的回答。
+          </div>
+        </div>
+
+        <form id="chat-form" class="chat-composer">
+          <textarea id="chat-input" rows="2" placeholder="输入问题，例如：一线城市出差住宿每晚报销上限是多少？" required></textarea>
+          <button type="submit" id="chat-send-btn" class="btn btn-primary">发送提问</button>
+        </form>
+      </section>
+
+      <!-- View 2: Knowledge Base & Canary -->
+      <section id="view-kb" class="view-panel hidden">
+        <header class="panel-header">
+          <div>
+            <h2>知识库文档与 ACL 治理</h2>
+            <p class="muted">支持 PDF / DOCX / Markdown / TXT · SHA-256 增量去重与三级权限隔离</p>
+          </div>
+          <button id="refresh-docs-btn" class="btn btn-secondary">刷新列表</button>
+        </header>
+
+        <div class="grid-2">
+          <div class="card">
+            <h3>上传新文档</h3>
+            <form id="upload-form" class="form-stack">
+              <label>选择文件 (.md, .docx, .pdf, .txt, .json, .html)
+                <input id="upload-file" type="file" required />
+              </label>
+              <div class="grid-2">
+                <label>可见范围 (ACL)
+                  <select id="upload-visibility">
+                    <option value="PRIVATE">PRIVATE (仅本人)</option>
+                    <option value="SELECTED_USERS">SELECTED_USERS (指定成员)</option>
+                    <option value="TENANT_PUBLIC">TENANT_PUBLIC (租户公共)</option>
+                  </select>
+                </label>
+                <label>权威权重 Priority (0.1~5.0)
+                  <input id="upload-priority" type="number" step="0.1" min="0.1" max="5.0" value="1.0" />
+                </label>
+              </div>
+              <label>授权用户 ID（逗号分隔，仅 SELECTED_USERS 生效）
+                <input id="upload-grants" type="text" placeholder="例如：2,5,9" />
+              </label>
+              <div class="grid-2">
+                <label>生效日期 (可选)
+                  <input id="upload-eff-from" type="date" />
+                </label>
+                <label>失效日期 (可选)
+                  <input id="upload-eff-to" type="date" />
+                </label>
+              </div>
+              <button type="submit" class="btn btn-primary">上传并异步增量建索</button>
+            </form>
+            <div id="upload-status" class="status-text"></div>
+          </div>
+
+          <div class="card admin-only hidden" id="canary-card">
+            <h3>索引版本与灰度切换 (Canary)</h3>
+            <div id="canary-summary" class="canary-summary">加载中...</div>
+            <div class="form-stack">
+              <div class="controls-inline">
+                <button id="btn-build-canary" class="btn btn-secondary">构建新版本 (vNext)</button>
+                <button id="btn-promote-canary" class="btn btn-primary">原子提升 Canary 为 Stable</button>
+                <button id="btn-rollback-version" class="btn btn-danger">一键回滚上一版本</button>
+              </div>
+              <form id="canary-form" class="grid-3">
+                <input id="canary-version-input" type="text" placeholder="目标版本 如 v2" />
+                <input id="canary-ratio-input" type="number" step="0.1" min="0" max="1" value="0.2" placeholder="流量比例 0~1" />
+                <button type="submit" class="btn btn-secondary">更新灰度比例</button>
+              </form>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3>当前可访问文档</h3>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>文件名</th>
+                  <th>可见性</th>
+                  <th>版本 / SHA-256</th>
+                  <th>索引状态</th>
+                  <th>操作</th>
+                </tr>
+              </thead>
+              <tbody id="docs-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- View 3: Support Tickets -->
+      <section id="view-tickets" class="view-panel hidden">
+        <header class="panel-header">
+          <div>
+            <h2>人工客服工单队列</h2>
+            <p class="muted">当 RAG 触发动态拒答或低置信度时自动转人工并关联 Trace ID</p>
+          </div>
+          <button id="refresh-tickets-btn" class="btn btn-secondary">刷新工单</button>
+        </header>
+        <div id="tickets-list" class="tickets-list"></div>
+      </section>
+
+      <!-- View 4: Admin Observability & Bad Cases -->
+      <section id="view-admin" class="view-panel hidden">
+        <header class="panel-header">
+          <div>
+            <h2>可观测性指标与 Bad Case 评测闭环</h2>
+            <p class="muted">实时 P50 / P95 延迟统计 · 缓存命中率 · 负反馈审核并导出 RAGAS JSONL</p>
+          </div>
+          <div class="controls-inline">
+            <button id="refresh-admin-btn" class="btn btn-secondary">刷新仪表盘</button>
+            <button id="export-badcases-btn" class="btn btn-primary">导出 Bad Case (JSONL)</button>
+          </div>
+        </header>
+
+        <div id="kpi-grid" class="kpi-grid"></div>
+
+        <div class="card">
+          <h3>最近全链路 Trace 明细</h3>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Trace ID</th>
+                  <th>问题摘要</th>
+                  <th>版本</th>
+                  <th>缓存</th>
+                  <th>召回 / 精排 / 总耗时</th>
+                  <th>置信度</th>
+                  <th>结果</th>
+                </tr>
+              </thead>
+              <tbody id="traces-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3>用户反馈审核队列 (Bad Case 闭环)</h3>
+          <div id="feedback-admin-list" class="tickets-list"></div>
+        </div>
+
+        <div class="card">
+          <h3>租户成员管理</h3>
+          <form id="create-user-form" class="grid-5">
+            <input id="new-user-name" type="text" placeholder="用户名" required />
+            <input id="new-user-display" type="text" placeholder="显示名" required />
+            <input id="new-user-pass" type="password" placeholder="密码 (>=8位)" minlength="8" required />
+            <select id="new-user-role">
+              <option value="USER">USER</option>
+              <option value="EMPLOYEE">EMPLOYEE</option>
+              <option value="ADMIN">ADMIN</option>
+            </select>
+            <button type="submit" class="btn btn-primary">创建账号</button>
+          </form>
+          <div id="users-list" class="users-chips"></div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Citation Source Preview Modal -->
+  <div id="preview-modal" class="modal hidden">
+    <div class="modal-backdrop"></div>
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <div>
+          <h3 id="preview-title">源文档定位预览</h3>
+          <p id="preview-meta" class="muted"></p>
+        </div>
+        <button id="preview-close-btn" class="btn btn-ghost">✕ 关闭</button>
+      </div>
+      <div id="preview-body" class="preview-code-body"></div>
+    </div>
+  </div>
+
+  <script src="/app.js"></script>
+</body>
+</html>
